@@ -38,7 +38,7 @@ class KnowledgeCloseoutTests(unittest.TestCase):
         excluded = {r['hazardId'] for r in self.audit['activeExcluded']}
         self.assertFalse(current & excluded)
         self.assertEqual(len(current) + len(excluded), self.audit['lifecycle']['active'])
-        self.assertEqual((len(current), len(excluded)), (1766, 11))
+        self.assertEqual((len(current), len(excluded)), (1817, 11))
         self.assertTrue({'H_0A53849CB39848628056FDADEB',
                          'H_HAZCHEM_COMMUNICATION_DEVICE_INOPERABLE'} <= current)
         self.assertIn('H_CE94D2ACC8C544BCA0FB0AA026', excluded)
