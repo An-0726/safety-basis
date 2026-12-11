@@ -1,10 +1,10 @@
 'use strict';
-const SHELL = 'safety-basis-shell-v17-__SAFETY_BASIS_DATA_VERSION__';
+const SHELL = 'safety-basis-shell-v18-__SAFETY_BASIS_DATA_VERSION__';
 const BUILT_DATA_VERSION = '__SAFETY_BASIS_DATA_VERSION__';
 const DATA_VERSION = BUILT_DATA_VERSION.startsWith('__') ? '' : BUILT_DATA_VERSION;
 const NETWORK_TIMEOUT_MS = 12000;
 const CACHE_TIMEOUT_MS = 1500;
-const SHELL_FILES = ['./', './index.html', './library.html', './style.css', './library.css', './stage3.css', './app.js',
+const SHELL_FILES = ['./', './index.html', './library.html', './style.css', './library.css', './stage3.css', './theme.css', './app.js',
   './js/field-profiles.js', './js/store.js', './js/search.js', './js/search-vocabulary.js', './js/browse-groups.js', './js/search-guidance.js', './js/search-boundaries.js', './js/field-query-guidance.js', './js/library.js', './js/fulltext-search.js', './js/verified-files.js', './js/normative-content.js',
   './js/query-intent.js', './js/search-facets.js', './js/bootstrap-watchdog.js',
   './major-criteria.html', './major-criteria.css', './js/major-criteria.js', './js/major-criteria-model.js', './js/major-criteria-reference-model.js', './js/major-criteria-directory-model.js', './js/major-criteria-reading-model.js',

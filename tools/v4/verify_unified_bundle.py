@@ -58,7 +58,7 @@ KNOW = os.path.join(ROOT, "knowledge")
 PUBLICATION = os.path.join(ROOT, "source", "publication")
 SELECTION = os.path.join(ROOT, "source", "releases", "site-selection.json")
 
-SITE_ASSETS = ("index.html", "library.html", "style.css", "library.css", "stage3.css", "app.js",
+SITE_ASSETS = ("index.html", "library.html", "style.css", "library.css", "stage3.css", "theme.css", "app.js",
                "sw.js", "icon.svg", "manifest.webmanifest", "js/store.js", "js/search.js",
                "js/search-vocabulary.js", "js/browse-groups.js", "js/search-guidance.js", "js/search-boundaries.js", "js/field-query-guidance.js", "js/field-profiles.js",
                "js/library.js", "js/fulltext-search.js", "js/verified-files.js", "js/query-intent.js", "js/search-facets.js", "js/bootstrap-watchdog.js",
