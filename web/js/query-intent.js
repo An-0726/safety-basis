@@ -1,5 +1,6 @@
 // A small, inspectable parser for field observations. It only prepares retrieval;
 // it never decides whether the observation proves a statutory non-compliance.
+import {generalityScore} from './search-generality.js';
 import {EQUIVALENT_GROUPS} from './search-vocabulary.js';
 
 const textOf = value => String(value ?? '').normalize('NFKC').trim();
@@ -512,14 +513,10 @@ export function fieldCandidateScore(row, interpretation, position = 0) {
   for (const object of interpretation.contextObjects || []) if (fieldObjectMatches(row,object)) score += 25;
   for (const defect of interpretation.negatedDefects || []) if (!interpretation.defects.includes(defect)&&fieldDefectMatches(row,defect,interpretation)) score -= 40;
   for (const scene of interpretation.scenes) if (scopeText.includes(scene)) score += 45;
-  // When the user has not supplied a specialised industry/building, keep a
-  // broadly applicable candidate ahead of a rule requiring that extra scene.
-  for (const names of [['喷涂', '喷漆'], ['餐饮'], ['加油站'], ['建筑施工', '市政施工', '施工现场'], ['粉尘涉爆'], ['高层建筑'], ['危险化学品', '危化品'], ['仓库', '仓储', '库房']]) {
-    if (names.some(name=>scopeText.includes(name)) && !interpretation.scenes.some(value => names.some(name=>value.includes(name)))
-      && !interpretation.objects.some(object=>names.some(name=>object.key.includes(name)))) score -= 45;
-  }
-  if ((row.scopes || []).includes('全国')) score += 8;
-  else if ((row.scopes || []).length && !interpretation.scenes.some(scene=>(row.scopes || []).some(scope=>scene.includes(scope)||scope.includes(scene)))) score -= 20;
-  if (row.mode === 'direct' || row.mode === '直接适用') score += 2;
+  // When the user has not named a specialised process, industry, building or
+  // local area, keep a broadly applicable candidate ahead of a narrower rule.
+  const named = [interpretation.original || '', interpretation.query || '', ...(interpretation.scenes || []),
+    ...(interpretation.objects || []).map(object => object.key)].join(' ');
+  score += generalityScore(row, named);
   return score;
 }

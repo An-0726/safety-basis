@@ -419,16 +419,28 @@ test('法规视图切换始终重置为首条并保持列表详情一致', async
 });
 
 
-test('首屏只显示六组问题入口，十二类专业分类与地区在更多筛选中',()=>{
+test('首屏只显示六组问题按钮，其余筛选收进更多筛选，专业项再收一层',()=>{
   const html=fs.readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
   const filters=html.slice(html.indexOf('id="hazardFilters"'),html.indexOf('id="lawFilters"'));
   const primary=filters.slice(0,filters.indexOf('<details'));
-  assert.match(primary,/问题分类/);assert.match(primary,/id="browse"/);
-  assert.doesNotMatch(primary,/id="category"|id="region"|id="scene"|id="level"|id="mode"|适用场景/);
-  assert.match(filters,/<details[^>]+>[\s\S]*id="category"[\s\S]*id="region"/);
-  assert.match(filters,/<details[^>]+>[\s\S]*id="scene"[\s\S]*id="level"[\s\S]*id="mode"/);
+  assert.match(primary,/id="browseChips"[^>]+aria-label="问题分类"/);
+  assert.equal((primary.match(/data-browse=/g)||[]).length,7);
+  assert.match(primary,/<label class="browse-select" hidden>[^<]*<select id="browse"/);
+  assert.doesNotMatch(primary,/id="equipment"|id="problem"|id="category"|id="region"|id="scene"|id="level"|id="mode"|id="industry"|适用场景/);
+  const more=filters.slice(filters.indexOf('id="hazardMoreFilters"'));
+  assert.match(more,/id="equipment"[\s\S]*id="problem"[\s\S]*id="region"[\s\S]*id="industry"[\s\S]*id="hazardExpertFilters"/);
+  const expert=more.slice(more.indexOf('id="hazardExpertFilters"'));
+  assert.match(expert,/id="category"[\s\S]*id="scene"[\s\S]*id="level"[\s\S]*id="mode"[\s\S]*id="inspectionClass"/);
   assert.match(html,/id="search"[^>]+aria-describedby="searchHelp"/);
   assert.match(html,/id="scene"[^>]+aria-describedby="sceneHelp"/);
+});
+
+test('设备和问题筛选用现场说法显示，取值保持不变',()=>{
+  const {api,elements}=loadResultsApp();api.initFilters();
+  const problem=elements.get('problem').innerHTML;
+  if(problem.includes('value="损坏或失效"'))assert.match(problem,/value="损坏或失效">坏了 \/ 失效</);
+  assert.match(problem,/<option value="">全部问题<\/option>/);
+  assert.match(elements.get('equipment').innerHTML,/<option value="">全部设备 \/ 东西<\/option>/);
 });
 
 test('现场选项只显示真实结果中的标签，无泛主题或空选项',()=>{

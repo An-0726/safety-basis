@@ -71,7 +71,7 @@ from web_assets import render_web_asset
 SITE_ASSETS = ("index.html", "library.html", "style.css", "library.css", "stage3.css", "theme.css", "app.js",
                "sw.js", "icon.svg", "manifest.webmanifest", "js/store.js", "js/search.js",
                "js/search-vocabulary.js", "js/browse-groups.js", "js/search-guidance.js", "js/search-boundaries.js", "js/field-query-guidance.js", "js/field-profiles.js",
-               "js/library.js", "js/fulltext-search.js", "js/verified-files.js", "js/query-intent.js", "js/search-facets.js", "js/bootstrap-watchdog.js",
+               "js/library.js", "js/fulltext-search.js", "js/verified-files.js", "js/query-intent.js", "js/search-generality.js", "js/search-facets.js", "js/bootstrap-watchdog.js",
                "major-criteria.html", "major-criteria.css",
                "js/major-criteria.js", "js/major-criteria-model.js",
                "js/major-criteria-reference-model.js", "js/major-criteria-directory-model.js", "js/normative-content.js", "js/major-criteria-reading-model.js")
