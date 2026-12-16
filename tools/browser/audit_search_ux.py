@@ -183,7 +183,7 @@ def main():
 
             def expand(page):
                 if page.locator('#hazardMoreFilters').get_attribute('open') is None:
-                    page.locator('#hazardMoreFilters summary').click()
+                    page.locator('#hazardMoreFilters > summary').click()
                 expect(page.locator('#equipment')).to_be_visible()
                 if page.locator('#hazardExpertFilters').get_attribute('open') is None:
                     page.locator('#hazardExpertFilters summary').click()
@@ -436,7 +436,7 @@ def main():
                     page.select_option('#scene', scene)
                     expect(page.locator('#count')).to_have_text(str(len(expected)))
                     assert set(all_ids(page)) == expected
-                    page.locator('#hazardMoreFilters summary').click()
+                    page.locator('#hazardMoreFilters > summary').click()
                     chip = page.get_by_role('button', name=f'移除现场标签：{scene}', exact=True)
                     expect(chip).to_be_visible()
                     chip.click()
@@ -486,7 +486,7 @@ def main():
                     page.locator('#sectionTitle').click()
                     page.keyboard.press('/')
                     expect(page.locator('#search')).to_be_focused()
-                    page.locator('#hazardMoreFilters summary').focus()
+                    page.locator('#hazardMoreFilters > summary').focus()
                     page.keyboard.press('Enter')
                     expect(page.locator('#equipment')).to_be_visible()
                     page.keyboard.press('Tab')
@@ -499,7 +499,7 @@ def main():
                 for width in [320, 390]:
                     with session(f'mobile_{width}', width=width, height=844) as page:
                         home(page)
-                        measured = targets(page, ['#search', '#clear', '#browseChips button', '#reset', '#hazardMoreFilters summary'])
+                        measured = targets(page, ['#search', '#clear', '#browseChips button', '#reset', '#hazardMoreFilters > summary'])
                         no_overflow(page)
                         expand(page)
                         filter_box = page.locator('#hazardFilters').bounding_box()
