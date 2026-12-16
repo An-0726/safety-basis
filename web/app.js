@@ -37,6 +37,21 @@ function download(name,text,type='application/json'){const a=document.createElem
 async function copyText(text,msg='已复制'){try{await navigator.clipboard.writeText(text);toast(msg)}catch{const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?msg:'复制失败')}}
 function option(v){return `<option value="${esc(v)}">${esc(v)}</option>`}
 function optionPair(value,label){return `<option value="${esc(value)}">${esc(label)}</option>`}
+// Field wording for the facet menus. Values stay the stable URL keys.
+const FACET_DISPLAY={
+  '疏散与通道设施':'疏散通道 / 安全出口','配电与电气设备':'配电箱 / 电线 / 插座','报警与探测装置':'报警器 / 探测器',
+  '机械与防护装置':'机器 / 防护罩','危化品与危险废物':'危化品 / 危废','压力设备':'压力容器 / 锅炉 / 压力表',
+  '通信装置':'对讲 / 通信设备','其他或未明确设备':'其他',
+  '缺少或未安装':'没装 / 缺少','损坏或失效':'坏了 / 失效','检验检定超期':'过期 / 没检验','资料记录缺失':'缺资料 / 缺记录',
+  '实际活动未实施':'没培训 / 没演练 / 没检查','堵塞占用':'堵了 / 被占用','接地与电气防护':'接地 / 漏电 / 绝缘',
+  '作业与管理要求':'违章 / 管理问题','其他问题':'其他','未标注行业或场所':'未写明行业或场所',
+};
+const HAZARD_MORE_FILTERS=['#equipment','#problem','#region','#industry','#category','#scene','#level','#mode','#inspectionClass'];
+const HAZARD_EXPERT_FILTERS=['#category','#scene','#level','#mode','#inspectionClass'];
+function syncBrowseChips(){
+  const value=$('#browse')?.value||'';
+  for(const button of $$('#browseChips button[data-browse]'))button.setAttribute('aria-pressed',String(button.dataset.browse===value));
+}
 function statusClass(v){return /失效|废止/.test(v)?'red':/待核|条件|兜底|即将/.test(v)?'amber':''}
 function lawStatusLabel(status){return status==='即将生效'?'已发布 · 尚未实施':status}
 function pill(text,extra=''){return `<span class="pill ${statusClass(text)} ${extra}">${esc(lawStatusLabel(text))}</span>`}
@@ -176,7 +191,8 @@ function applyUrlFilters(route){
     else if(value)state.routeWarnings.push(`链接中的筛选“${value}”已不再提供，请重新选择。`);
   }
   updateFilterSummary();
-  if($('#hazardMoreFilters'))$('#hazardMoreFilters').open=['#industry','#category','#region','#scene','#level','#mode','#inspectionClass'].some(id=>$(id)?.value);
+  if($('#hazardMoreFilters'))$('#hazardMoreFilters').open=HAZARD_MORE_FILTERS.some(id=>$(id)?.value);
+  if($('#hazardExpertFilters'))$('#hazardExpertFilters').open=HAZARD_EXPERT_FILTERS.some(id=>$(id)?.value);
   if($('#lawMoreFilters'))$('#lawMoreFilters').open=['#lawLevel','#lawStatus'].some(id=>$(id)?.value);
 }
 function syncUrl(historyMode='replace'){
@@ -190,14 +206,15 @@ function syncUrl(historyMode='replace'){
 
 function initFilters(){const t=state.store.taxonomy;
   $('#browse').innerHTML='<option value="">全部问题</option>'+BROWSE_GROUPS.map(group=>optionPair(group.id,group.label)).join('');
+  if($('#browseChips'))$('#browseChips').innerHTML=`<button type="button" data-browse="" aria-pressed="true">全部</button>`+BROWSE_GROUPS.map(group=>`<button type="button" data-browse="${esc(group.id)}" aria-pressed="false">${esc(group.label)}</button>`).join('');
   const categories=t.displayCategories||t.categories||[];
   const levels=t.displayLevels||t.lawLevels||[];
   const availableScenes=new Set(state.store.searchIndex.flatMap(row=>row.sceneTags||[]));
   const scenes=(t.sceneTagOptions||[]).filter(tag=>tag==='未细分场景'||availableScenes.has(tag));
   const modes=t.hazardModes||[];
   const facets=hazardFacetOptions(state.store.searchIndex);
-  for(const [key,label] of [['industry','全部行业 / 场所'],['equipment','全部检索对象'],['problem','全部问题类型']]){
-    if($('#'+key))$('#'+key).innerHTML=optionPair('',label)+(facets[key]||[]).map(option).join('');
+  for(const [key,label] of [['industry','全部行业 / 场所'],['equipment','全部设备 / 东西'],['problem','全部问题']]){
+    if($('#'+key))$('#'+key).innerHTML=optionPair('',label)+(facets[key]||[]).map(value=>optionPair(value,FACET_DISPLAY[value]||value)).join('');
   }
   // The major-criteria topic is independent of professional categories. Keep
   // the old value hidden only to preserve old URLs without widening results.
@@ -537,7 +554,8 @@ async function clearOfflineCache(){try{if('caches' in window){for(const k of awa
 function showError(err){console.error(err);$('#detail').innerHTML=`<div class="empty error"><strong>数据读取失败</strong><p>${esc(err?.message||err)}</p><button id="retry">重新加载</button></div>`;$('#retry')?.addEventListener('click',()=>location.reload())}
 
 function updateFilterSummary(){
-  const hazardCount=['#industry','#category','#region','#scene','#level','#mode','#inspectionClass'].filter(id=>$(id)?.value).length;
+  const hazardCount=HAZARD_MORE_FILTERS.filter(id=>$(id)?.value).length;
+  syncBrowseChips();
   const lawCount=['#lawLevel','#lawStatus'].filter(id=>$(id)?.value).length;
   if($('#hazardFilterCount'))$('#hazardFilterCount').textContent=hazardCount?`（${hazardCount}）`:'';
   if($('#lawFilterCount'))$('#lawFilterCount').textContent=lawCount?`（${lawCount}）`:'';
@@ -572,7 +590,7 @@ function showSearchNotice(match){
 }
 function renderActiveFilters(){
   const node=$('#activeFilters');if(!node)return;
-  const labels={browse:'问题分类',industry:'行业 / 场所',equipment:'检索对象',problem:'问题类型',inspectionClass:'核查用途',category:'专业分类',scene:'现场标签',level:'依据类型',region:'地区',mode:'适用方式',status:'效力状态'};
+  const labels={browse:'问题分类',industry:'行业 / 场所',equipment:'设备 / 东西',problem:'什么问题',inspectionClass:'核查用途',category:'专业分类',scene:'现场标签',level:'依据类型',region:'地区',mode:'适用方式',status:'效力状态'};
   const entries=Object.entries(URL_FILTERS[state.view]||{}).filter(([,selector])=>$(selector)?.value);
   node.hidden=!entries.length;
   node.innerHTML=entries.map(([key,selector])=>{
@@ -582,6 +600,7 @@ function renderActiveFilters(){
   node.querySelectorAll('button[data-filter]').forEach(button=>button.onclick=()=>{
     const selector=URL_FILTERS[state.view]?.[button.dataset.filter];if(!selector)return;
     $(selector).value='';renderResults({mode:'filter-change',historyMode:'push'});
+    if(button.dataset.filter==='browse'){($('#browseChips button[data-browse=""]')||$(selector)).focus?.();return;}
     const disclosure=$(selector).closest?.('details');
     if(disclosure&&!disclosure.open)disclosure.querySelector('summary')?.focus();else $(selector).focus();
   });
@@ -599,6 +618,12 @@ function bind(){
     // This avoids an invisible intersection hiding an otherwise valid result.
     if(x.id==='browse')$('#category').value='';
     if(x.id==='category')$('#browse').value='';
+    renderResults({mode:'filter-change',historyMode:'push'});
+  });
+  // Category chips drive the hidden #browse select so URLs and resets keep working.
+  $('#browseChips')?.addEventListener('click',event=>{
+    const button=event.target?.closest?.('button[data-browse]');if(!button||!$('#browse'))return;
+    $('#browse').value=button.dataset.browse;$('#category').value='';
     renderResults({mode:'filter-change',historyMode:'push'});
   });
   window.addEventListener('popstate',()=>{

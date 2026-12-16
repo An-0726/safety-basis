@@ -184,6 +184,9 @@ def main():
             def expand(page):
                 if page.locator('#hazardMoreFilters').get_attribute('open') is None:
                     page.locator('#hazardMoreFilters summary').click()
+                expect(page.locator('#equipment')).to_be_visible()
+                if page.locator('#hazardExpertFilters').get_attribute('open') is None:
+                    page.locator('#hazardExpertFilters summary').click()
                 expect(page.locator('#category')).to_be_visible()
 
             def retry_visible(page, pattern, timeout=15000):
@@ -228,16 +231,27 @@ def main():
             def controls():
                 with session('controls') as page:
                     home(page)
+                    chips = page.locator('#browseChips button[data-browse]')
+                    expect(chips).to_have_count(7)
+                    for i in range(7):
+                        expect(chips.nth(i)).to_be_visible()
+                    expect(page.locator('#browseChips button[aria-pressed="true"]')).to_have_text('全部')
                     for selector in ['#browse', '#equipment', '#problem']:
-                        expect(page.locator(selector)).to_be_visible()
                         assert page.locator(selector + ' option').count() > 1
-                    for selector in ['#category', '#region', '#scene', '#industry']:
+                    for selector in ['#browse', '#equipment', '#problem', '#category', '#region', '#scene', '#industry']:
                         expect(page.locator(selector)).not_to_be_visible()
+                    chips.nth(1).click()
+                    expect(chips.nth(1)).to_have_attribute('aria-pressed', 'true')
+                    expect(page.locator('#browse')).to_have_value('fire')
+                    assert parse_qs(urlparse(page.url).query).get('browse') == ['fire']
+                    expect(page.locator('#count')).not_to_have_text('0')
+                    chips.nth(0).click()
+                    expect(page.locator('#browse')).to_have_value('')
                     available = {tag for row in rows for tag in row.get('sceneTags', [])}
                     options = set(page.locator('#scene option').evaluate_all('(nodes)=>nodes.map(node=>node.value)'))
                     assert options - {'', '未细分场景', '__unclassified__'} == available
                     page.screenshot(path=str(output / 'desktop-search.png'), full_page=True)
-                    return {'primaryFilters': ['问题分类', '检索对象', '问题类型'], 'sourceGroundedSceneOptions': len(available)}
+                    return {'primaryFilters': ['问题分类按钮'], 'sourceGroundedSceneOptions': len(available)}
             check('primary_controls_and_source_grounded_scenes', controls)
 
             def versions():
@@ -386,6 +400,7 @@ def main():
                     home(page)
                     text = '灭火器没压力'
                     query(page, text)
+                    expand(page)
                     page.select_option('#equipment', '灭火器')
                     page.select_option('#problem', '损坏或失效')
                     expect(page.locator('#count')).not_to_have_text('0')
@@ -473,10 +488,10 @@ def main():
                     expect(page.locator('#search')).to_be_focused()
                     page.locator('#hazardMoreFilters summary').focus()
                     page.keyboard.press('Enter')
-                    expect(page.locator('#industry')).to_be_visible()
+                    expect(page.locator('#equipment')).to_be_visible()
                     page.keyboard.press('Tab')
-                    expect(page.locator('#industry')).to_be_focused()
-                    return {'slashFocus': True, 'nativeDisclosure': True, 'tabReachesIndustry': True}
+                    expect(page.locator('#equipment')).to_be_focused()
+                    return {'slashFocus': True, 'nativeDisclosure': True, 'tabReachesEquipment': True}
             check('keyboard_search_and_filter_disclosure', keyboard)
 
             def mobile():
@@ -484,7 +499,7 @@ def main():
                 for width in [320, 390]:
                     with session(f'mobile_{width}', width=width, height=844) as page:
                         home(page)
-                        measured = targets(page, ['#search', '#clear', '#browse', '#equipment', '#problem', '#reset', '#hazardMoreFilters summary'])
+                        measured = targets(page, ['#search', '#clear', '#browseChips button', '#reset', '#hazardMoreFilters summary'])
                         no_overflow(page)
                         expand(page)
                         filter_box = page.locator('#hazardFilters').bounding_box()
@@ -494,7 +509,7 @@ def main():
                         assert abs(open_box['width'] - filter_box['width']) <= 1, {'filters': filter_box, 'open': open_box}
                         assert abs(panel_box['width'] - filter_box['width']) <= 1, {'filters': filter_box, 'panel': panel_box}
                         assert abs(panel_box['x'] - filter_box['x']) <= 1, {'filters': filter_box, 'panel': panel_box}
-                        measured.update(targets(page, ['#industry', '#category', '#region', '#scene', '#level', '#mode', '#inspectionClass']))
+                        measured.update(targets(page, ['#equipment', '#problem', '#region', '#industry', '#hazardExpertFilters summary', '#category', '#scene', '#level', '#mode', '#inspectionClass']))
                         no_overflow(page)
                         query(page, '灭火器没压力，疏散通道堆了纸箱')
                         measured.update(targets(page, ['#issueOverview button', '#list .issue-focus-button']))

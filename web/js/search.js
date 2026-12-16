@@ -2,6 +2,7 @@
 import {browseGroupMatches} from './browse-groups.js';
 import {hazardSearchGuidance} from './search-guidance.js';
 import {pressureGaugeStateBoundary} from './search-boundaries.js';
+import {generalityScore} from './search-generality.js';
 import {splitFieldIssues, interpretFieldQuery, fieldObservationMatches, fieldDefectMatches, fieldCandidateScore} from './query-intent.js';
 
 import { EQUIVALENT_GROUPS, RELATED_GROUPS, SEGMENT_TERMS, COLLOQUIAL_TERMS, COLLOQUIAL_FILLERS, COLLOQUIAL_WORDS, COLLOQUIAL_IGNORED_CHARS, COLLOQUIAL_LEADING_VERBS } from './search-vocabulary.js';
@@ -108,6 +109,14 @@ const segmentTerm = term => {
 const termsOf = query => {
   const raw = normalize(query).split(" ").filter(Boolean);
   return raw.flatMap(segmentTerm);
+};
+
+// Spoken filler (没、了、被……) standing alone is not something to find in a
+// rule; requiring it would match any body text that happens to say “没”.
+const STANDALONE_FILLERS = new Set(['没有','没','了','被','的','就','很','太','啊','呢','吧']);
+const withoutFillers = terms => {
+  const kept=terms.filter(term=>!STANDALONE_FILLERS.has(term));
+  return kept.length ? kept : terms;
 };
 
 const variantsOf = term => [...(EQUIVALENTS.get(term) || [term])];
@@ -229,6 +238,7 @@ const colloquialRows = (rows, query) => {
   const headingOf=row=>normalize([nameOf(row),...(row.aliases||[]),...(row.keywords||[])].join(' '));
   const hits=rows.filter(r=>termsMatch(r.searchText,parsed.groups)&&termsMatch(headingOf(r),parsed.spokenGroups)).map(row=>({row,score:titleHits(row)}));
   if(!hits.length) return null;
+  for(const hit of hits)hit.score=hit.score*25+generalityScore(hit.row,query);
   hits.sort((a,b)=>b.score-a.score || nameOf(a.row).length-nameOf(b.row).length || nameOf(a.row).localeCompare(nameOf(b.row),'zh-CN'));
   return {rows:hits.map(x=>x.row),terms:parsed.labels,matchKind:'colloquial',ranked:true};
 };
@@ -254,28 +264,45 @@ const strictRows = (rows, terms) => {
 
 const scopeMatch = (scopes, region) => !region || scopes.some(x => region==='全国' ? x==='全国' : x.includes(region));
 
-const hazardScore=(r,q,terms)=>{
+// Ranking-only alternatives: they lift an item that already matched, never add one.
+// “跨接” on site usually means the bonding jumper of a distribution-box door.
+const RANK_VARIANTS = new Map([
+  ['跨接',['跨接线','保护连接','等电位连接']],
+  ['跨接线',['跨接','保护连接','等电位连接']],
+]);
+const ABSENCE_QUERY=/没有|没|无|缺|未/;
+const ABSENCE_TITLE=/未(?:编制|制定|建立|设置|设|安装|装设|配备|配置|取得|持证|开展|组织|进行|落实|实施|培训|演练|检测|检验|审批|佩戴|张贴)|缺少|缺失|没有/;
+
+const escapeRegExp=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const missingObjectPatterns=new Map();
+const missingObject=term=>{
+  if(!missingObjectPatterns.has(term))missingObjectPatterns.set(term,new RegExp(`(?:未|没有|缺少|无)(?:依法|按规定)?(?:编制|制定|建立|设置|配备|安装|配置|取得|设)?[^，、；。,;]{0,8}?${escapeRegExp(term)}(?=$|[，、；。,;]|或|并)`));
+  return missingObjectPatterns.get(term);
+};
+
+// Coverage first (each query part found in the title, aliases or keywords),
+// then how broadly the item applies, so a common rule comes before a rule
+// limited to one process, industry or local supplement.
+const hazardScore=(r,q,terms,rawQuery='')=>{
   if(!terms.length) return 0;
   const title=normalize(r.title), aliases=normalize(r.aliases.join(' ')), keywords=normalize(r.keywords.join(' ')), laws=normalize(r.lawNames.join(' '));
   let score=0;
-  if(title===q) score+=160;
-  else if(title.startsWith(q)&&termOccurs(title,q)) score+=120;
-  else if(termOccurs(title,q)) score+=95;
-  if(termOccurs(aliases,q)) score+=70;
-  if(termOccurs(keywords,q)) score+=55;
-  if(termOccurs(laws,q)) score+=35;
+  if(title===q) score+=400;
+  else if(title.startsWith(q)&&termOccurs(title,q)) score+=20;
   for(const t of terms){
-    if(termOccurs(title,t)) score+=28;
-    else if(termOccurs(aliases,t)) score+=20;
-    else if(termOccurs(keywords,t)) score+=14;
-    else if(termOccurs(laws,t)) score+=8;
-    else if(variantsOf(t).some(v=>v!==t&&termOccurs(title,v))) score+=12;
-    else if(variantsOf(t).some(v=>v!==t&&(termOccurs(aliases,v)||termOccurs(keywords,v)))) score+=8;
+    const forms=[...new Set([t,...variantsOf(t),...(RANK_VARIANTS.get(t)||[])])];
+    if(termOccurs(title,t)) score+=110;
+    else if(forms.some(v=>termOccurs(title,v))) score+=104;
+    else if(forms.some(v=>termOccurs(aliases,v)||termOccurs(keywords,v))) score+=100;
+    else if(termOccurs(laws,t)) score+=20;
     else score+=2;
   }
+  if(ABSENCE_QUERY.test(rawQuery)&&ABSENCE_TITLE.test(title)) score+=15;
+  // “没有应急预案”: prefer a title where the missing thing is the object
+  // itself (未编制综合应急预案), not a later step (未制定应急预案演练计划).
+  if(ABSENCE_QUERY.test(rawQuery)&&terms.some(t=>t.length>1&&missingObject(t).test(title))) score+=25;
   if(r.status==='已核验') score+=3;
-  if(r.mode==='direct' || r.mode==='直接适用') score+=2;
-  return score;
+  return score+generalityScore(r,rawQuery);
 };
 
 export function searchHazardsDetailed(rows, query, filters={}) {
@@ -286,7 +313,7 @@ export function searchHazardsDetailed(rows, query, filters={}) {
   const isTitleLookup=literalTitleQuery&&rows.some(r=>normalize(r.title)===literalTitleQuery);
   const guidance=isTitleLookup?{notice:'',suggestions:[]}:hazardSearchGuidance(query);
   if(guidance.suppressResults)return {rows:[],matchKind:'none',interpretedQuery:String(query??''),queryNotice:guidance.notice,suggestions:guidance.suggestions,assessment:guidance.assessment,suppressed:true};
-  const prepared=prepareQuery(query),q=normalize(prepared.expanded),terms=termsOf(prepared.remainder);
+  const prepared=prepareQuery(query),q=normalize(prepared.expanded),spokenTerms=termsOf(prepared.remainder),terms=withoutFillers(spokenTerms),droppedFillers=terms.length!==spokenTerms.length;
   const out=[];
   for(const r of rows){
     // A complete prose title can mention a different standard from its basis.
@@ -321,9 +348,11 @@ export function searchHazardsDetailed(rows, query, filters={}) {
     ? {rows:exactTitleRows,terms,matchKind:exactTitleRows.length?'standard':'none'}
     : matchingRows(boundaryRows,terms,prepared.remainder);
   const rankingQuery=matched.terms===terms ? q : matched.terms.join('');
-  const scored=matched.rows.map((row,i)=>({row,score:matched.ranked?-i:hazardScore(row,rankingQuery,matched.terms)}));
+  const scored=matched.rows.map((row,i)=>({row,score:matched.ranked?-i:hazardScore(row,rankingQuery,matched.terms,String(query??''))}));
   scored.sort((a,b)=>b.score-a.score || a.row.title.localeCompare(b.row.title,'zh-CN'));
-  return {rows:scored.map(x=>x.row),matchKind:prepared.standards.length&&matched.matchKind==='all'?(matched.rows.length?'standard':'none'):matched.matchKind,interpretedQuery:matched.terms.join(' '),queryNotice:[prepared.queryNotice,guidance.notice,stateBoundary?.notice].filter(Boolean).join(' '),suggestions:guidance.suggestions,assessment:stateBoundary?{classification:'needs_conditions',reason:stateBoundary.reason,requiredFacts:stateBoundary.requiredFacts}:guidance.assessment||{classification:scored.length?'candidate_matches':'no_result',reason:scored.length?'retrieval_candidates':'no_retrieval_match',requiredFacts:[]}};
+  // Dropping spoken filler is a rewrite of the user's words; say so in the UI.
+  const matchKind=droppedFillers&&matched.matchKind==='standard'?'colloquial':matched.matchKind;
+  return {rows:scored.map(x=>x.row),matchKind:prepared.standards.length&&matchKind==='all'?(matched.rows.length?'standard':'none'):matchKind,interpretedQuery:matched.terms.join(' '),queryNotice:[prepared.queryNotice,guidance.notice,stateBoundary?.notice].filter(Boolean).join(' '),suggestions:guidance.suggestions,assessment:stateBoundary?{classification:'needs_conditions',reason:stateBoundary.reason,requiredFacts:stateBoundary.requiredFacts}:guidance.assessment||{classification:scored.length?'candidate_matches':'no_result',reason:scored.length?'retrieval_candidates':'no_retrieval_match',requiredFacts:[]}};
 }
 
 const searchChoice=(label,query,note)=>({label,query,note});
@@ -404,6 +433,11 @@ function issueGuidance(interpretation) {
     suggestions:[searchChoice('保护接地线连接', '保护接地线连接不可靠或采用缠绕、挂钩', '确认该导体承担保护接地功能及实际连接情况。'),
       searchChoice('装有电器的可开启箱门', '装有电器的可开启配电箱（柜）门与金属框架未可靠连接', '仅在确认箱门装有电器、可开启及连接不可靠时选用。')],
     assessment:{classification:'needs_conditions',reason:'cabinet_grounding_conditions',requiredFacts:['保护接地或其他导体用途','箱体、箱门或导体的实际缺陷位置','是否属于装有电器的可开启门或施工临时用电场景']},
+  };
+  if(objects.some(object=>object.key==='起重机')&&defects.includes('damaged')&&/限位/.test(query))return {
+    suppressResults:true,notice:'库内暂无“限位装置已安装但损坏或失灵”的条目，不用吊钩等其他部件的损坏规则代替。如现场实际是没有安装起升高度限位装置，可查下面的条目，并核实起重机型式和适用范围。',
+    suggestions:[searchChoice('查起升高度限位未安装','桥式、门式起重机未按规定安装起升高度限位装置','仅在确认未安装、且属桥式或门式起重机时选用。')],
+    assessment:{classification:'needs_conditions',reason:'crane_limiter_failure_not_in_library',requiredFacts:['起重机型式与适用范围','限位装置是未安装还是已安装但失效','实际动作测试情况']},
   };
   if(objects.some(object=>object.key==='起重机')&&defects.includes('damaged')&&!/吊钩|防脱|限位|制动|钢丝绳|联锁|急停/.test(query))return {
     suppressResults:true,notice:'已按起重设备理解“行车”，但“坏了”尚不能确定是吊钩、防脱装置、限位还是其他部件。请明确部件和失效表现；不因名称相符就套用吊钩损坏规则。',
@@ -540,7 +574,7 @@ const lawScore=(r,q,terms)=>{
 };
 
 export function searchLawsDetailed(rows, query, filters={}) {
-  const prepared=prepareQuery(query),q=normalize(prepared.expanded),terms=termsOf(prepared.remainder);
+  const prepared=prepareQuery(query),q=normalize(prepared.expanded),spokenTerms=termsOf(prepared.remainder),terms=withoutFillers(spokenTerms),droppedFillers=terms.length!==spokenTerms.length;
   const out=[];
   for(const r of rows){
     if(!standardsMatch(r,prepared.standards,'laws')) continue;
@@ -555,7 +589,9 @@ export function searchLawsDetailed(rows, query, filters={}) {
   const rankingQuery=matched.terms===terms ? q : matched.terms.join('');
   const scored=matched.rows.map((row,i)=>({row,score:matched.ranked?-i:lawScore(row,rankingQuery,matched.terms)}));
   scored.sort((a,b)=>b.score-a.score || a.row.name.localeCompare(b.row.name,'zh-CN'));
-  return {rows:scored.map(x=>x.row),matchKind:prepared.standards.length&&matched.matchKind==='all'?(matched.rows.length?'standard':'none'):matched.matchKind,interpretedQuery:matched.terms.join(' '),queryNotice:prepared.queryNotice};
+  // Dropping spoken filler is a rewrite of the user's words; say so in the UI.
+  const matchKind=droppedFillers&&matched.matchKind==='standard'?'colloquial':matched.matchKind;
+  return {rows:scored.map(x=>x.row),matchKind:prepared.standards.length&&matchKind==='all'?(matched.rows.length?'standard':'none'):matchKind,interpretedQuery:matched.terms.join(' '),queryNotice:prepared.queryNotice};
 }
 
 // Preserve the original array API for the field pilot, callers and stored links.
